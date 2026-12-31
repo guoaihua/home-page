@@ -6,8 +6,15 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "pack:deploy": "npm run build && COPYFILE_DISABLE=1 tar -czf mi-lab-compose.tar.gz compose.yaml dist"
   },
-  "dependencies": { "three": "0.183.2" },
-  "devDependencies": { "@types/three": "0.183.1", "typescript": "5.9.3", "vite": "7.3.7" }
+  "dependencies": {
+    "three": "0.183.2"
+  },
+  "devDependencies": {
+    "@types/three": "0.183.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  }
 }
