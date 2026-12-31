@@ -7,6 +7,7 @@ COPY src ./src
 COPY public ./public
 RUN npm run build
 
-FROM nginx:alpine
+# Avoid Alpine musl pwritev2 on older EL7 Docker hosts.
+FROM nginx:stable-trixie
 COPY --from=build /app/dist/ /usr/share/nginx/html/
 EXPOSE 80
