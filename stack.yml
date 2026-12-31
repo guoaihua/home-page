@@ -1,0 +1,15 @@
+version: "3.8"
+services:
+  web:
+    image: "${MI_LAB_IMAGE:-mi-lab:latest}"
+    ports:
+      - "${MI_LAB_PORT:-8080}:80"
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: start-first
+        failure_action: rollback
+        monitor: 20s

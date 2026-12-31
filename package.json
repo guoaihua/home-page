@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "pack:deploy": "npm run build && COPYFILE_DISABLE=1 tar -czf mi-lab-compose.tar.gz compose.yaml dist"
+    "pack:deploy": "docker build --platform linux/${TARGET_ARCH:-amd64} -t mi-lab:latest . && docker save -o mi-lab-${TARGET_ARCH:-amd64}.tar mi-lab:latest"
   },
   "dependencies": {
     "three": "0.183.2"

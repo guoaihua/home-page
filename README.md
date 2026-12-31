@@ -33,17 +33,65 @@ npm run preview
 
 ## Docker Compose 部署
 
-开发机安装依赖后运行 `npm run pack:deploy`。上传根目录生成的 `mi-lab-compose.tar.gz`，包内包含 compose.yaml 和 dist/。服务器安装 Docker 和 Compose 即可，无需 Node.js。
-
-在服务器的站点目录中执行以下命令。
+已有项目源码时，在项目根目录执行以下命令。Docker 构建阶段自动安装依赖和编译，最终镜像内含 Nginx 及页面资源。无需在宿主机创建目录或挂载 dist。
 
 ```sh
-tar -xzf mi-lab-compose.tar.gz
-docker compose up -d
+docker compose up -d --build
 docker compose ps
 curl -I http://127.0.0.1:8080/
 ```
 
-默认发布宿主机 8080 端口。可在 compose.yaml 同目录的 .env 文件中设置 `MI_LAB_PORT=8088`，然后运行 `docker compose up -d`。若仅供宿主机反向代理访问，可设为 `MI_LAB_PORT=127.0.0.1:8080`。
+源码更新后重复第一条命令。默认对外发布 8080 端口，可在已有 .env 中设置 MI_LAB_PORT=8088，或使用 MI_LAB_PORT=127.0.0.1:8080 仅供本机反向代理使用。
 
-更新时在原目录解压新包并再次执行 `docker compose up -d`。容器只读挂载 dist/，原地覆盖静态文件即可生效。停止并删除本站容器使用 `docker compose down`。
+### 本地构建，服务器只加载镜像
+
+先在服务器执行 `uname -m` 确认架构。在开发机项目目录选择一条命令即可。
+
+```sh
+# x86_64
+npm run pack:deploy
+# aarch64 / arm64
+TARGET_ARCH=arm64 npm run pack:deploy
+```
+
+将生成的 mi-lab-amd64.tar 或 mi-lab-arm64.tar 和 compose.yaml 上传到服务器同一位置。两个架构的镜像都使用 mi-lab:latest 标签，只加载匹配架构的那一份。以下以 x86_64 为例。
+
+```sh
+docker load -i mi-lab-amd64.tar
+docker compose up -d --no-build
+```
+
+更新时重新导入新包，再执行 `docker compose up -d --no-build --force-recreate`。若从旧版挂载 dist 的部署迁移，请同时替换旧 compose.yaml，在原 Compose 项目位置执行。镜像已包含全部静态资源。
+
+## Docker Swarm 部署
+
+使用 stack.yml 和预构建镜像。在 Swarm Manager 上执行部署命令。默认 1 个副本，使用 ingress 发布 8080 端口。可在执行前设置 `export MI_LAB_PORT=8088`。若已运行旧版服务，先确认发布端口没有冲突。
+
+### 单节点离线部署
+
+把与服务器架构对应的镜像 tar 和 stack.yml 放到已有目录。以下适用于 x86_64。ARM64 请改用 mi-lab-arm64.tar。
+
+```sh
+docker load -i mi-lab-amd64.tar
+docker tag mi-lab:latest mi-lab:v1
+MI_LAB_IMAGE=mi-lab:v1 docker stack deploy --resolve-image never -c stack.yml mi-lab
+docker stack services mi-lab
+docker service ps mi-lab_web --no-trunc
+```
+
+显示 1/1 后访问宿主机的 8080 端口。更新时重新加载镜像，使用新的标签（例如 v2），再用对应的 MI_LAB_IMAGE 重复部署，以触发滚动更新并保留旧标签用于回滚。回滚命令为 `docker service rollback mi-lab_web`。
+
+### 多节点部署
+
+推荐使用所有可调度节点均能拉取的镜像仓库。以下地址和版本需按实际情况替换。混合架构集群请发布支持相应架构的多平台镜像。
+
+```sh
+export MI_LAB_IMAGE=registry.example.com/team/mi-lab:v1
+# 构建机
+docker buildx build --platform linux/amd64,linux/arm64 -t "$MI_LAB_IMAGE" --push .
+# Manager 端也要设置同一个 MI_LAB_IMAGE，私有仓库需先登录
+docker stack deploy --with-registry-auth -c stack.yml mi-lab
+docker stack services mi-lab
+```
+
+没有仓库时，在每个可调度节点分别加载对应架构的 tar 并打上同一版本标签，只在 Manager 执行一次带 --resolve-image never 的部署命令。
